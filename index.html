@@ -147,7 +147,7 @@ function render(){
  if(page!=='planchat'&&pchan){sb.removeChannel(pchan);pchan=null}
  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  if(!me)return auth();
- if(mp?.suspended)return suspendedPage();
+ if(mp?.suspended)return suspendedPage();checkNotices();
  if(page!=='matches')updateBadge();
  ({discover,matches,profile,admin,chat,pay,plans,newplan,intro,intros,planchat})[page]?.();
  if(page==='matches')introNote();
@@ -266,7 +266,7 @@ async function report(id){
  const{error}=await sb.from('reports').insert({reporter_id:me.id,reported_id:id,reason:r.slice(0,500)});
  toast(error?error.message:'Reported. Thank you');
 }
-let MT='matches',PRE=false,PRM=false,PAYST='';
+let MT='matches',PRE=false,PRM=false,PAYST='',ADMC=false;
 function showMT(t){MT=t;document.querySelectorAll('#mtTabs .chip').forEach(c=>c.classList.toggle('active',c.dataset.t===t));document.querySelectorAll('.mt').forEach(d=>d.classList.toggle('hidden',d.id!=='mt-'+t))}
 async function matches(){
  const{sent,got,ts}=await ints(),ids=[...new Set([...sent,...got])];
@@ -282,7 +282,9 @@ async function matches(){
  const mb=i=>can[i]?b('Chat','openChat',i):mp?.gender==='Male'?(sm[i]?b('💬 Read','openChat',i):myPay[i]==='pending'?'<span class="pill">Verifying payment</span>':b('Chat','openIntro',i)):b('Chat','openChat',i);
  const{data:irq}=await sb.from('intro_requests').select('payer_id,girl_id').in('status',['sent','accepted']);
  const pcs=[...new Set((irq||[]).filter(r=>r.payer_id===me.id||r.girl_id===me.id).map(r=>r.payer_id===me.id?r.girl_id:r.payer_id).filter(i=>!BL.has(i)))];
- const[{data:pcp},{data:pcm}]=pcs.length?await Promise.all([sb.from('profiles').select('id,name,age,city,avatar_url,verified,suspended').in('id',pcs),sb.from('messages').select('from_id,to_id,body,created_at').or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(300)]):[{data:[]},{data:[]}];
+ const{data:pcm}=await sb.from('messages').select('from_id,to_id,body,created_at').or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(300);
+ {const oth=[...new Set((pcm||[]).map(m=>m.from_id===me.id?m.to_id:m.from_id))].filter(i=>!pcs.includes(i)&&!BL.has(i));if(oth.length){const{data:adm}=await sb.from('profiles').select('id').in('id',oth).eq('is_admin',true);(adm||[]).forEach(a=>pcs.push(a.id))}}
+ const{data:pcp}=pcs.length?await sb.from('profiles').select('id,name,age,city,avatar_url,verified,suspended').in('id',pcs):{data:[]};
  const PP=Object.fromEntries((pcp||[]).filter(q=>!q.suspended).map(q=>[q.id,q]));for(let k=pcs.length-1;k>=0;k--)if(!PP[pcs[k]])pcs.splice(k,1);const rdm=getRead(),lastM={},unM={};(pcm||[]).forEach(m=>{const o=m.from_id===me.id?m.to_id:m.from_id;if(!lastM[o])lastM[o]=m;if(m.to_id===me.id&&m.created_at>(rdm[o]||''))unM[o]=(unM[o]||0)+1});
  pcs.sort((a,b)=>(lastM[b]?.created_at||'').localeCompare(lastM[a]?.created_at||''));
  const unTot=pcs.reduce((s,i)=>s+(unM[i]||0),0),prow=i=>{const q=PP[i];if(!q)return'';const l=lastM[i],un=unM[i]||0;return`<div class="match-row" style="cursor:pointer" onclick="openChat('${i}')"><div class="round">${av(q.avatar_url,'♡')}</div><div class="rowcopy"><strong>${esc(q.name)}${q.verified?' ✓':''}</strong><span>${l?esc(((l.from_id===me.id?'You: ':'')+l.body).slice(0,60)):'No messages yet. Say hi'}</span></div>${un?`<span class="pill" style="background:#ff7ab8;color:#2a0f1d">${un} new</span>`:'<span class="pill">Chat ›</span>'}</div>`};
@@ -335,7 +337,7 @@ async function sendMedia(kind,blob,ext,dur){
  if(error){sb.storage.from('chat-media').remove([path]);return toast(error.code==='42501'?(MEDIA_OK?'Chat locked':lockTxt):error.message)}
  if(dm)loadMsgs();else{await loadPM();pmBar()}}
 async function chat(){
- const{data:ok}=await sb.rpc('can_chat',{a:me.id,b:chatWith});PRE=false;PRM=false;PAYST='';if(ok!==true){if(mp?.gender==='Male'){const[{data:h},{data:py}]=await Promise.all([sb.rpc('she_messaged',{o:chatWith}),sb.from('payments').select('status').eq('payer_id',me.id).eq('other_id',chatWith).maybeSingle()]);PRM=h===true;PAYST=py?.status||''}if(mp?.gender==='Female'){const[{data:x},{data:y}]=await Promise.all([sb.from('interests').select('from_id').eq('from_id',me.id).eq('to_id',chatWith).limit(1),sb.from('interests').select('from_id').eq('from_id',chatWith).eq('to_id',me.id).limit(1)]);PRE=!!(x&&x.length&&y&&y.length)}if(!PRE&&!PRM){toast('Chat locked');return go('matches')}}if(REC)stopRec(false);MEDIA_OK=mp?.gender!=='Male'&&!PRE;
+ const{data:ok}=await sb.rpc('can_chat',{a:me.id,b:chatWith});PRE=false;PRM=false;PAYST='';ADMC=false;if(ok!==true){const{data:op}=await sb.from('profiles').select('is_admin').eq('id',chatWith).maybeSingle();ADMC=!!op?.is_admin;if(mp?.gender==='Male'){const[{data:h},{data:py}]=await Promise.all([sb.rpc('she_messaged',{o:chatWith}),sb.from('payments').select('status').eq('payer_id',me.id).eq('other_id',chatWith).maybeSingle()]);PRM=h===true&&!ADMC;PAYST=py?.status||''}if(mp?.gender==='Female'){const[{data:x},{data:y}]=await Promise.all([sb.from('interests').select('from_id').eq('from_id',me.id).eq('to_id',chatWith).limit(1),sb.from('interests').select('from_id').eq('from_id',chatWith).eq('to_id',me.id).limit(1)]);PRE=!!(x&&x.length&&y&&y.length)}if(!PRE&&!PRM&&!ADMC){toast('Chat locked');return go('matches')}}if(REC)stopRec(false);MEDIA_OK=mp?.gender!=='Male'&&!PRE;
  const{data:o}=await sb.from('profiles').select('name').eq('id',chatWith).maybeSingle();
  content.innerHTML=`<button class="small-link" onclick="go('matches')">← Back</button><button class="small-link" style="float:right;color:#ff8a80" onclick="blockUser('${chatWith}',true)">🚫 Block</button><h1>${esc(o?.name)}</h1><div class="panel" style="padding:10px;font-size:11px;color:#ffcdb8;background:#3a2530;margin:0 0 10px">⚠ Don't share your address or other personal details early. Meet only in public places. Report anyone who asks for money.</div>${PRM?`<div class="panel" style="padding:10px;font-size:12px;margin:0 0 10px">💬 She messaged you. Reading is free. To reply, unlock the chat for ₹${IFEE}.</div>`:''}${PRE?'<div class="panel" style="padding:10px;font-size:12px;margin:0 0 10px">💬 You can message first. He can read and reply once he unlocks the chat.</div>':''}<div id="msgs"></div><div id="recbar"></div><div style="display:flex;gap:8px;margin-top:10px;align-items:center">${mbtns()}<input id="mi" placeholder="${PRM?'Reply (unlock chat)...':'Message...'}" onkeydown="if(event.key==='Enter')send()" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:12px;padding:12px"><button class="btn primary" style="flex:0" onclick="send()">Send</button></div>${mnote()}`;
  loadMsgs();
@@ -596,11 +598,26 @@ function openMember(id){
  ${p.is_admin?'':p.suspended?`<button class="btn primary" style="width:100%" onclick="suspendUser('${id}',false)">Unsuspend account</button>`:`<div class="panel"><div class="field"><label>Reason for suspension (the member will see this)</label><textarea id="susr" rows="2"></textarea></div><button class="btn primary" style="width:100%;background:#ff6b6b" onclick="suspendUser('${id}',true)">Suspend account</button></div>`}</div>`;
  o.onclick=e=>{if(e.target===o)closeReview()};document.body.append(o);
 }
+let NB=false,NT=0;
+async function notify(uid,kind,title,body){return sb.from('notices').insert({user_id:uid,kind,title,body})}
+async function checkNotices(){
+ if(!me||NB||Date.now()-NT<15000)return;NT=Date.now();
+ const{data,error}=await sb.from('notices').select('*').eq('user_id',me.id).is('seen_at',null).order('created_at').limit(5);
+ if(error||!data||!data.length)return;
+ NB=true;showNotice(data,0);
+}
+function showNotice(list,i){
+ if(i>=list.length){NB=false;return}
+ const n=list[i],o=document.createElement('div');o.className='rv';
+ o.innerHTML=`<div class="rvp" style="text-align:center"><div style="font-size:42px;margin-bottom:6px">${n.kind==='info'?'ℹ️':'⚠️'}</div><h2 style="margin:0 0 10px">${esc(n.title||'Message from Plus1')}</h2><p style="margin:0 0 18px;line-height:1.6;white-space:pre-wrap;text-align:left">${esc(n.body)}</p><button class="btn primary" id="nok" style="width:100%">OK, I understand</button></div>`;
+ document.body.append(o);
+ $('nok').onclick=async()=>{$('nok').disabled=true;await sb.from('notices').update({seen_at:new Date().toISOString()}).eq('id',n.id);o.remove();showNotice(list,i+1)};
+}
 function warnUser(id){
  const nm=AP[id]?.name||'there';
  const msg=`Hi ${nm}, this is Plus1 Admin. You submitted a UTR number for a payment that we could not find in our account (fake or wrong UTR). Please do not submit false payment details. If this happens again, your account will be suspended and you will not be able to chat with anyone on Plus1. Pay only after the real payment is done and enter the correct UTR.`;
- const o=sheet(`<h2 style="margin:0 0 6px">Warn ${esc(nm)}</h2><p style="margin:0 0 10px">Goes to ${esc(nm)} as a chat message from Plus1 Admin. You can edit it.</p><div class="field"><textarea id="wtxt" rows="7">${esc(msg)}</textarea></div><button class="btn primary" id="wsend" style="width:100%">Send warning</button><button class="btn secondary" id="wsus" style="width:100%;margin-top:8px">Suspend account instead</button>`);
- $('wsend').onclick=async()=>{const t=$('wtxt').value.trim();if(!t)return;$('wsend').disabled=true;const{error}=await sb.from('messages').insert({from_id:me.id,to_id:id,body:t});if(error){$('wsend').disabled=false;return toast(error.message)}o.remove();toast('Warning sent')};
+ const o=sheet(`<h2 style="margin:0 0 6px">Warn ${esc(nm)}</h2><p style="margin:0 0 10px">${esc(nm)} will see this as a popup the next time Plus1 is open. You can edit it.</p><div class="field"><textarea id="wtxt" rows="7">${esc(msg)}</textarea></div><button class="btn primary" id="wsend" style="width:100%">Send warning</button><button class="btn secondary" id="wsus" style="width:100%;margin-top:8px">Suspend account instead</button>`);
+ $('wsend').onclick=async()=>{const t=$('wtxt').value.trim();if(!t)return;$('wsend').disabled=true;const{error}=await notify(id,'warning','Warning from Plus1',t);if(error){$('wsend').disabled=false;return toast(error.message)}o.remove();toast('Warning sent. Shows as a popup')};
  $('wsus').onclick=()=>{o.remove();openMember(id)};
 }
 async function suspendUser(id,on){
@@ -635,7 +652,7 @@ async function pmBar(){
  el.innerHTML=`<div class="panel"><strong>Free messages used</strong><p style="margin:6px 0 10px">Pay ₹${PFEE} once to keep chatting in this plan.</p><strong>UPI ID: ${UPI_ID}</strong>${payHow(PFEE)}<div class="field"><label>UPI reference / UTR number</label><input id="cutr" inputmode="numeric"></div><button class="btn primary" style="width:100%" onclick="submitChatPay()">I have paid</button>${u?.status==='rejected'?'<p style="color:#ff8a8a">Payment not found. Check the UTR and try again.</p>':''}</div>`;
 }
 async function submitChatPay(){const u=$('cutr').value.trim();if(!u)return toast('Enter the UTR number');const{error}=await sb.from('plan_chat_unlocks').upsert({plan_id:chatPlan,user_id:me.id,utr:u,status:'pending'},{onConflict:'plan_id,user_id'});toast(error?error.message:'Submitted. We will verify your payment');pmBar()}
-async function markChat(id,st){const{error}=await sb.from('plan_chat_unlocks').update({status:st}).eq('id',id);toast(error?error.message:st==='paid'?'Chat unlocked':'Rejected');render()}
+async function markChat(id,st){let r=null;if(st==='rejected'){const{data}=await sb.from('plan_chat_unlocks').select('user_id,utr').eq('id',id).single();r=data}const{error}=await sb.from('plan_chat_unlocks').update({status:st}).eq('id',id);if(!error&&r)await notify(r.user_id,'payment_rejected','Payment not found',`We could not find your payment of ₹${PFEE} (UTR ${r.utr}) in our account.\n\nPlease check the UTR number and try again. If you have already paid, wait a few minutes and re-check the UTR.\n\nSubmitting a wrong or fake UTR again can get your account suspended.`);toast(error?error.message:st==='paid'?'Chat unlocked':'Rejected');render()}
 async function loadPM(mark=true){
  const[{data},{data:rd}]=await Promise.all([sb.from('plan_messages').select('*').eq('plan_id',chatPlan).order('created_at').limit(200),sb.from('plan_reads').select('user_id,last_read').eq('plan_id',chatPlan)]);
  const ids=[...new Set((data||[]).map(m=>m.user_id).concat((rd||[]).map(r=>r.user_id)))],{data:ps}=ids.length?await sb.from('profiles').select('id,name,gender').in('id',ids):{data:[]},N=Object.fromEntries((ps||[]).map(p=>[p.id,p.name])),GN=Object.fromEntries((ps||[]).map(p=>[p.id,p.gender])),el=$('pmsgs');
@@ -664,7 +681,7 @@ async function intro(){
 async function submitIntro(){const u=$('iutr').value.trim();if(!u)return toast('Enter the UTR number');const{error}=await sb.from('intro_requests').insert({payer_id:me.id,girl_id:introWith,utr:u,status:'pending',amount:introAmt});toast(error?error.message:'Submitted. We will verify your payment');if(!error)go('intros')}
 async function useCredit(){const{data}=await sb.rpc('intro_with_credit',{g:introWith});if(!data)return toast('No credit left');mp.intro_credits--;toast('Request sent');go('intros')}
 async function setOpen(v){const{data,error}=await sb.from('profiles').update({open_to_intros:v}).eq('id',me.id).select().single();if(error)return toast(error.message);mp=data;toast(v?'Intro requests on':'Intro requests off')}
-async function markIntro(id,st){const u={status:st};if(st==='accepted')u.sent_at=u.responded_at=new Date().toISOString();const{error}=await sb.from('intro_requests').update(u).eq('id',id);toast(error?error.message:st==='accepted'?'Approved. Private chat is open':'Rejected');render()}
+async function markIntro(id,st){const u={status:st};if(st==='accepted')u.sent_at=u.responded_at=new Date().toISOString();let r=null;if(st==='rejected'){const{data}=await sb.from('intro_requests').select('payer_id,utr,amount').eq('id',id).single();r=data}const{error}=await sb.from('intro_requests').update(u).eq('id',id);if(!error&&r)await notify(r.payer_id,'payment_rejected','Payment not found',`We could not find your payment of ₹${r.amount||IFEE} (UTR ${r.utr}) in our account.\n\nPlease check the UTR number and try again. If you have already paid, wait a few minutes and re-check the UTR.\n\nSubmitting a wrong or fake UTR again can get your account suspended.`);toast(error?error.message:st==='accepted'?'Approved. Private chat is open':'Rejected');render()}
 async function introAns(id,ok){let u={status:'declined',responded_at:new Date().toISOString()};if(ok){const t=$('sh_'+id).value,v=$('cv_'+id).value.trim();if(!v)return toast('Enter your '+t);u={status:'accepted',contact_type:t,contact_value:v,responded_at:u.responded_at}}const{error}=await sb.from('intro_requests').update(u).eq('id',id);toast(error?error.message:ok?'Contact shared':'Declined');render()}
 function tracker(r,who,p){
  const st=r.status,n=esc(p.name||'her'),act=['sent','accepted'].includes(st);
@@ -744,7 +761,7 @@ async function resubmit(){const{data,error}=await sb.from('profiles').update({re
 async function approve(id){const{error}=await sb.from('profiles').update({approved:true}).eq('id',id);toast(error?error.message:'Approved');render()}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
 sb.auth.onAuthStateChange((ev,s)=>{if(ev==='PASSWORD_RECOVERY')RECOV=true;if((s?.user?.id||null)!==(me?.id||null))setUser(s?.user)});
-setInterval(()=>{if(me)updateBadge()},30000);
+setInterval(()=>{if(me){updateBadge();checkNotices()}},30000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 sb.auth.getSession().then(({data})=>setUser(data.session?.user));
 </script>
