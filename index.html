@@ -616,8 +616,8 @@ function showNotice(list,i){
 function warnUser(id){
  const nm=AP[id]?.name||'there';
  const msg=`Hi ${nm}, this is Plus1 Admin. You submitted a UTR number for a payment that we could not find in our account (fake or wrong UTR). Please do not submit false payment details. If this happens again, your account will be suspended and you will not be able to chat with anyone on Plus1. Pay only after the real payment is done and enter the correct UTR.`;
- const o=sheet(`<h2 style="margin:0 0 6px">Warn ${esc(nm)}</h2><p style="margin:0 0 10px">${esc(nm)} will see this as a popup the next time Plus1 is open. You can edit it.</p><div class="field"><textarea id="wtxt" rows="7">${esc(msg)}</textarea></div><button class="btn primary" id="wsend" style="width:100%">Send warning</button><button class="btn secondary" id="wsus" style="width:100%;margin-top:8px">Suspend account instead</button>`);
- $('wsend').onclick=async()=>{const t=$('wtxt').value.trim();if(!t)return;$('wsend').disabled=true;const{error}=await notify(id,'warning','Warning from Plus1',t);if(error){$('wsend').disabled=false;return toast(error.message)}o.remove();toast('Warning sent. Shows as a popup')};
+ const o=sheet(`<h2 style="margin:0 0 6px">Warn ${esc(nm)}</h2><p style="margin:0 0 10px">${esc(nm)} will see this as a popup when Plus1 is open, and also as a chat message from Plus1 Admin. You can edit it.</p><div class="field"><textarea id="wtxt" rows="7">${esc(msg)}</textarea></div><button class="btn primary" id="wsend" style="width:100%">Send warning</button><button class="btn secondary" id="wsus" style="width:100%;margin-top:8px">Suspend account instead</button>`);
+ $('wsend').onclick=async()=>{const t=$('wtxt').value.trim();if(!t)return;$('wsend').disabled=true;const{error}=await notify(id,'warning','Warning from Plus1',t);if(error){$('wsend').disabled=false;return toast(error.message)}const{error:e2}=await sb.from('messages').insert({from_id:me.id,to_id:id,body:t});o.remove();toast(e2?'Popup sent. Chat copy failed: '+e2.message:'Warning sent as popup and in chat')};
  $('wsus').onclick=()=>{o.remove();openMember(id)};
 }
 async function suspendUser(id,on){
