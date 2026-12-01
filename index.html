@@ -503,7 +503,7 @@ const viTime=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function vbtn(p,label){const f=p.gender==='Female'?'her':p.gender==='Male'?'his':'their',l=label||'Hear '+f+' voice';return`<button class="vbtn" data-l="${l}" onclick="playVI('${esc(p.voice_intro_path)}',this)" style="display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 16px;border-radius:26px;border:1.5px solid var(--pink);background:var(--soft);color:var(--ink);font-size:15px;font-weight:700;margin:8px 0"><span class="vi" style="display:flex;width:30px;height:30px;border-radius:50%;background:var(--pink);color:var(--on-pink);align-items:center;justify-content:center;font-size:12px">▶</span><span class="vl">${l}</span><span style="margin-left:auto;font-size:13px;color:var(--muted);font-weight:600">${viTime(p.voice_intro_secs||0)}</span></button>`}
 function viReset(b){if(!b)return;b.querySelector('.vl').textContent=b.dataset.l;b.querySelector('.vi').textContent='▶'}
 async function playVI(path,btn){if(VIA&&VIB===btn){VIA.pause();VIA=null;viReset(btn);return}if(VIA){VIA.pause();viReset(VIB);VIA=null}
- const{data,error}=await sb.storage.from('voice-intro').createSignedUrl(path,300);if(error||!data)return toast('Cannot play right now');
+ const{data,error}=await sb.storage.from('voice-intro').createSignedUrl(path,300);if(error||!data)return toast('Cannot play right now'+(error?.message?' ('+error.message+')':''));
  VIA=new Audio(data.signedUrl);VIB=btn;btn.querySelector('.vl').textContent='Pause';btn.querySelector('.vi').textContent='❚❚';
  VIA.onended=()=>{viReset(btn);VIA=null};VIA.play().catch(()=>{viReset(btn);VIA=null;toast('Tap again to play')})}
 function viUI(){const b=$(VI.box);if(!b||!mp)return;let h='';
