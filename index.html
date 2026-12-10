@@ -437,6 +437,7 @@ async function admin(){
 function msFilter(){const q=$('msq').value.toLowerCase().trim();let n=0;document.querySelectorAll('.mrow').forEach(r=>{const ok=!q||r.dataset.q.includes(q);r.style.display=ok?'':'none';if(ok)n++});$('mscount').textContent=n}
 const MPL={paid:'Paid meet',casual:'Casual',both:'Casual + paid'};
 const pid=n=>n?'P1-'+String(n).padStart(4,'0'):'';
+const nmS=(id,n,no)=>id&&AP[id]?nm(id):esc(n||'Deleted user')+(no?' · '+pid(no):'')+(n||no?' (deleted)':'');
 const nm=id=>AP[id]?esc(AP[id].name)+(AP[id].gender==='Female'?' (F)':AP[id].gender==='Male'?' (M)':'')+(AP[id].member_no?' · '+pid(AP[id].member_no):''):'Deleted user';
 const fd=t=>t?new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
 function sheet(html){const o=document.createElement('div');o.className='rv';o.innerHTML=`<div class="rvp"><div style="position:sticky;top:-16px;z-index:5;margin:-16px -18px 10px;padding:10px 18px;background:var(--page);display:flex;justify-content:flex-end"><button class="btn secondary" id="sheetX" style="flex:0;width:auto;padding:8px 16px">✕ Close</button></div>${html}<button class="btn secondary" style="width:100%;margin-top:14px">Close</button></div>`;o.querySelector('#sheetX').onclick=()=>o.remove();o.querySelector('.rvp>button:last-child').onclick=()=>o.remove();o.onclick=e=>{if(e.target===o)o.remove()};document.body.append(o);return o}
@@ -466,16 +467,17 @@ function setSR(q){SRQ=q;if(q!=='c'){SRF='';SRT=''}drawSR()}
 function applySR(){SRF=$('srf').value;SRT=$('srt').value;SRQ='c';drawSR()}
 async function salesReport(){
  const[{data:py},{data:cu},{data:ir}]=await Promise.all([sb.from('payments').select('*'),sb.from('plan_chat_unlocks').select('*'),sb.from('intro_requests').select('*')]);
- SRD=[...(ir||[]).filter(x=>!['pending','rejected'].includes(x.status)).map(x=>({t:x.created_at,amt:x.amount||IFEE,kind:'Intro',payer:x.payer_id,girl:x.girl_id,utr:x.utr})),
-  ...(py||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:FEE,kind:'Chat unlock',payer:x.payer_id,girl:x.other_id,utr:x.utr})),
-  ...(cu||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:PFEE,kind:'Group chat',payer:x.user_id,girl:null,utr:x.utr}))];
+ const pk=(id,no,n)=>id||('d:'+(no||n||'unknown'));
+ SRD=[...(ir||[]).filter(x=>!['pending','rejected'].includes(x.status)).map(x=>({t:x.created_at,amt:x.amount||IFEE,kind:'Intro',payer:pk(x.payer_id,x.payer_no,x.payer_name),pname:x.payer_name,pno:x.payer_no,girl:pk(x.girl_id,x.girl_no,x.girl_name),gname:x.girl_name,gno:x.girl_no,utr:x.utr})),
+  ...(py||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:FEE,kind:'Chat unlock',payer:pk(x.payer_id,x.payer_no,x.payer_name),pname:x.payer_name,pno:x.payer_no,girl:pk(x.other_id,x.other_no,x.other_name),gname:x.other_name,gno:x.other_no,utr:x.utr})),
+  ...(cu||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:PFEE,kind:'Group chat',payer:pk(x.user_id,x.user_no,x.user_name),pname:x.user_name,pno:x.user_no,girl:null,utr:x.utr}))];
  drawSR();
 }
 function drawSR(){
  document.getElementById('srsheet')?.remove();
  const[fr,to]=srRange(),R=SRD.filter(x=>{const k=srKey(x.t);return k>=fr&&k<=to});
  const tot=R.reduce((s,x)=>s+x.amt,0),payers=new Set(R.map(x=>x.payer)).size;
- const D={},G={};R.forEach(x=>{const k=srKey(x.t),e=D[k]=D[k]||{n:0,a:0};e.n++;e.a+=x.amt;if(x.girl){const g=G[x.girl]=G[x.girl]||{n:0,a:0,last:''};g.n++;g.a+=x.amt;if(x.t>g.last)g.last=x.t}});
+ const D={},G={};R.forEach(x=>{const k=srKey(x.t),e=D[k]=D[k]||{n:0,a:0};e.n++;e.a+=x.amt;if(x.girl){const g=G[x.girl]=G[x.girl]||{n:0,a:0,last:'',name:AP[x.girl]?.name||x.gname||'Deleted companion',no:AP[x.girl]?.member_no||x.gno,del:!AP[x.girl]};g.n++;g.a+=x.amt;if(x.t>g.last)g.last=x.t}});
  const dr=Object.entries(D).sort((a,b)=>b[0].localeCompare(a[0])),gr=Object.entries(G).sort((a,b)=>b[1].a-a[1].a||b[1].n-a[1].n);
  const grp=R.filter(x=>!x.girl),gtot=grp.reduce((s,x)=>s+x.amt,0);
  const H='style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',HR='style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',C='style="padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px"',CR='style="padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px;text-align:right"';
@@ -488,22 +490,22 @@ function drawSR(){
  <h3 style="margin:0 0 6px">Date-wise</h3>
  <table style="width:100%;border-collapse:collapse"><tr><th ${H}>Date</th><th ${HR}>Payments</th><th ${HR}>Amount</th></tr>${dr.map(([k,v])=>`<tr><td ${C}>${dl(k)}</td><td ${CR}>${v.n}</td><td ${CR}>₹${v.a}</td></tr>`).join('')||`<tr><td ${C} colspan="3">No payments in this period.</td></tr>`}</table>
  <h3 style="margin:16px 0 6px">Companion-wise (girls)</h3>
- <table style="width:100%;border-collapse:collapse"><tr><th ${H}>Companion</th><th ${HR}>Payments</th><th ${HR}>Amount</th></tr>${gr.map(([id,v])=>`<tr><td ${C}><strong>${esc(AP[id]?.name||'Deleted')}</strong> <small style="opacity:.7">${pid(AP[id]?.member_no)}</small><br><small style="opacity:.7">Last: ${dl(srKey(v.last))}</small></td><td ${CR}>${v.n}</td><td ${CR}>₹${v.a}</td></tr>`).join('')||`<tr><td ${C} colspan="3">No payments in this period.</td></tr>`}</table>
+ <table style="width:100%;border-collapse:collapse"><tr><th ${H}>Companion</th><th ${HR}>Payments</th><th ${HR}>Amount</th></tr>${gr.map(([id,v])=>`<tr><td ${C}><strong>${esc(v.name)}</strong> <small style="opacity:.7">${pid(v.no)}${v.del?' · deleted account':''}</small><br><small style="opacity:.7">Last: ${dl(srKey(v.last))}</small></td><td ${CR}>${v.n}</td><td ${CR}>₹${v.a}</td></tr>`).join('')||`<tr><td ${C} colspan="3">No payments in this period.</td></tr>`}</table>
  ${grp.length?`<p style="margin:10px 0 0;font-size:12px;opacity:.8">Group chat unlocks (not tied to one girl): ${grp.length} · ₹${gtot}</p>`:''}
  <button class="btn secondary" style="width:100%;margin-top:14px" onclick="srCsv()">⬇ Download CSV</button>`);
  o.id='srsheet';
 }
 function srCsv(){
  const[fr,to]=srRange(),R=SRD.filter(x=>{const k=srKey(x.t);return k>=fr&&k<=to}).sort((a,b)=>new Date(b.t)-new Date(a.t));
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',nmx=id=>id?(AP[id]?.name||'Deleted'):'',idx=id=>id?pid(AP[id]?.member_no):'';
- const csv=['Date,Time,Type,Payer,Payer ID,Companion,Companion ID,Amount,UTR',...R.map(x=>{const d=new Date(x.t);return[d.toLocaleDateString('en-CA'),d.toLocaleTimeString('en-IN'),x.kind,nmx(x.payer),idx(x.payer),nmx(x.girl),idx(x.girl),x.amt,x.utr].map(q).join(',')})].join('\n');
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',nmx=(id,n)=>id?(AP[id]?.name||n||'Deleted'):'',idx=(id,no)=>id?(pid(AP[id]?.member_no)||pid(no)):'';
+ const csv=['Date,Time,Type,Payer,Payer ID,Companion,Companion ID,Amount,UTR',...R.map(x=>{const d=new Date(x.t);return[d.toLocaleDateString('en-CA'),d.toLocaleTimeString('en-IN'),x.kind,nmx(x.payer,x.pname),idx(x.payer,x.pno),nmx(x.girl,x.gname),idx(x.girl,x.gno),x.amt,x.utr].map(q).join(',')})].join('\n');
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='plus1-sales-'+srKey(new Date())+'.csv';document.body.append(a);a.click();a.remove();
 }
 async function adminLog(k){
  if(k==='pay'){const[{data:py},{data:cu},{data:pl},{data:ir}]=await Promise.all([sb.from('payments').select('*').order('created_at',{ascending:false}),sb.from('plan_chat_unlocks').select('*').order('created_at',{ascending:false}),sb.from('plans').select('id,title'),sb.from('intro_requests').select('*').order('created_at',{ascending:false})]);
   const T=Object.fromEntries((pl||[]).map(x=>[x.id,x.title])),pd=(py||[]).filter(x=>x.status==='paid').length,pc=(cu||[]).filter(x=>x.status==='paid').length;
   const iok=(ir||[]).filter(x=>!['pending','rejected'].includes(x.status)),itot=iok.reduce((s,x)=>s+(x.amount||IFEE),0);
-  const rows=[...(ir||[]).map(x=>({t:x.created_at,a:nm(x.payer_id)+' → '+nm(x.girl_id),b:'Intro fee ₹'+(x.amount||IFEE)+' · '+(STL[x.status]||x.status),s:x.status==='pending'?'pending':x.status==='rejected'?'rejected':'paid',u:x.utr,d:[x.payer_id,x.girl_id],rv:['intro_requests',x.id],p:x.payer_id})),...(py||[]).map(x=>({t:x.created_at,a:nm(x.payer_id)+' → '+nm(x.other_id),b:'Chat unlock ₹'+FEE,s:x.status,u:x.utr,d:[x.payer_id,x.other_id],rv:['payments',x.id],p:x.payer_id})),...(cu||[]).map(x=>({t:x.created_at,a:nm(x.user_id)+' · plan "'+esc(T[x.plan_id]||'deleted')+'"',b:'Group chat unlock ₹'+PFEE,s:x.status,u:x.utr,rv:['plan_chat_unlocks',x.id],p:x.user_id}))].sort((a,b)=>new Date(b.t)-new Date(a.t));
+  const rows=[...(ir||[]).map(x=>({t:x.created_at,a:nmS(x.payer_id,x.payer_name,x.payer_no)+' → '+nmS(x.girl_id,x.girl_name,x.girl_no),b:'Intro fee ₹'+(x.amount||IFEE)+' · '+(STL[x.status]||x.status),s:x.status==='pending'?'pending':x.status==='rejected'?'rejected':'paid',u:x.utr,d:x.payer_id&&x.girl_id?[x.payer_id,x.girl_id]:null,rv:['intro_requests',x.id],p:x.payer_id})),...(py||[]).map(x=>({t:x.created_at,a:nmS(x.payer_id,x.payer_name,x.payer_no)+' → '+nmS(x.other_id,x.other_name,x.other_no),b:'Chat unlock ₹'+FEE,s:x.status,u:x.utr,d:x.payer_id&&x.other_id?[x.payer_id,x.other_id]:null,rv:['payments',x.id],p:x.payer_id})),...(cu||[]).map(x=>({t:x.created_at,a:nmS(x.user_id,x.user_name,x.user_no)+' · plan "'+esc(T[x.plan_id]||'deleted')+'"',b:'Group chat unlock ₹'+PFEE,s:x.status,u:x.utr,rv:['plan_chat_unlocks',x.id],p:x.user_id}))].sort((a,b)=>new Date(b.t)-new Date(a.t));
   return sheet(`<h2 style="margin:0 0 6px">Payments</h2><p style="margin:0 0 12px">Paid so far: ₹${pd*FEE+pc*PFEE+itot} (${pd+pc+iok.length} payments)</p>${rows.map(r=>`<div class="panel" style="margin:0 0 8px"><strong>${r.a}</strong><br><small>${r.b} · UTR ${esc(r.u||'-')} · ${fd(r.t)}</small><br><span class="pill">${esc(r.s)}</span>${r.d?`<button class="chip" style="margin-left:8px" onclick="adminDM('${r.d[0]}','${r.d[1]}')">View chat</button>`:''}${r.rv&&r.s==='paid'?`<button class="chip" style="margin-left:8px;color:#ff8a8a;border-color:#ff8a8a" onclick="revokePay('${r.rv[0]}','${r.rv[1]}')">↩ Revoke</button>`:''}${r.rv&&r.s==='rejected'?`<button class="chip" style="margin-left:8px;color:#6ee7b7;border-color:#6ee7b7" onclick="reApprove('${r.rv[0]}','${r.rv[1]}','${r.p}')">✓ Approve</button>`:''}${r.p?`<div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap"><button class="chip" onclick="openMember('${r.p}')">👤 Profile</button><button class="chip" onclick="msgUser('${r.p}')">💬 Message</button></div>`:''}</div>`).join('')||'<div class="panel">No payments yet.</div>'}`)}
  if(k==='int'){const{data:it}=await sb.from('interests').select('*');const L=(it||[]).slice().sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)),S=new Set(L.map(i=>i.from_id+'>'+i.to_id));
   return sheet(`<h2 style="margin:0 0 6px">Interests</h2><p style="margin:0 0 12px">${L.length} interests sent</p>${L.map(i=>`<div class="panel" style="margin:0 0 8px"><strong>${nm(i.from_id)} → ${nm(i.to_id)}</strong><br><small>${fd(i.created_at)}</small> ${S.has(i.to_id+'>'+i.from_id)?'<span class="pill">Mutual</span>':''}</div>`).join('')||'<div class="panel">No interests yet.</div>'}`)}
