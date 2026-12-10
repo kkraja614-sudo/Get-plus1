@@ -648,6 +648,7 @@ async function savePlan(){
  const cy=cityFix($('nc').value);if(!cy)return toast('Choose a district from the list');
  const v={title:$('nt').value.trim(),kind:$('nk').value,city:cy,audience:$('na').value,when_text:$('nw').value.trim(),place:$('np').value.trim(),seats:Math.min(20,Math.max(2,+$('ns').value||4)),note:$('nn').value.trim().slice(0,500)};
  if(mo)v.min_offer=+mo.value>=100?+mo.value:null;
+ if(!mp?.is_admin){const hit=[['nt','title'],['nw','when_text'],['np','place'],['nn','note']].find(([id,f])=>v[f]&&hasContact(v[f]));if(hit)return bad(hit[0],'Phone numbers, Instagram or Telegram IDs are not allowed here. Use the WhatsApp group link box below.')}
  if(!v.title)return bad('nt','Enter a title');
  if(!$('nx').value)return bad('nx','Choose who pays the expenses');
  if(!v.when_text)return bad('nw','Enter when');
@@ -782,7 +783,7 @@ async function loadPM(mark=true){
 }
 const NUMW='zero|one|two|three|four|five|six|seven|eight|nine|onnu|ondru|rendu|irandu|moonu|munu|naalu|nalu|anju|ainthu|aaru|ezhu|ettu|onbadhu|onbathu|poojyam|sunnam',NUMT='பூஜ்யம்|ஒன்று|ஒண்ணு|இரண்டு|ரெண்டு|மூன்று|மூணு|நான்கு|நாலு|ஐந்து|அஞ்சு|ஆறு|ஏழு|எட்டு|ஒன்பது';
 const CRULES=[/(\d[\s._-]*){8,}/,/@\s*\w{3,}/,/\b(insta+(gram|grm|gm)?|tele\s?gr\w*|snap(chat)?|whats\s?a+p+|watsa+p+|signal)\b/,/\b(ig|tg)\s?(id|handle|user\s?name|:)/,/t\.me|wa\.me|https?:|www\.|\w\.(com|me|link)\b/,/\b(dm|inbox)\s?me\b/,/\b(my|ur|your)\s?(num|number|no|mobile|phone|contact)\b/,/\b(number|num|mobile|phone|contact)\s?(tharen|thaaren|tharava|kudu|kuduka|venum|anuppu|send|share)\b/,new RegExp('((\\b('+NUMW+')\\b|'+NUMT+')[\\s,._-]*){6,}')];
-function hasContact(t){const n=t.normalize('NFKC').toLowerCase().replace(/[\uFE0F\u20E3]/g,'').replace(/[௦-௯]/g,c=>String(c.charCodeAt(0)-0xBE6)),d=n.replace(/[\s._*-]/g,'');return CRULES.some(r=>r.test(n))||/(instagram|telegram|whatsapp|இன்ஸ்ட|டெலிகி|டெலிக்ரா|வாட்ஸ்அப்|வாட்ஸப்|வாட்சப்|வாட்சாப்)/.test(d)}
+function hasContact(t){const n=t.normalize('NFKC').toLowerCase().replace(/[\uFE0F\u20E3]/g,'').replace(/[௦-௯]/g,c=>String(c.charCodeAt(0)-0xBE6)),nd=n.replace(/\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b/g,' '),d=nd.replace(/[\s._*-]/g,'');return CRULES.some(r=>r.test(nd))||/(instagram|telegram|whatsapp|இன்ஸ்ட|டெலிகி|டெலிக்ரா|வாட்ஸ்அப்|வாட்ஸப்|வாட்சப்|வாட்சாப்)/.test(d)}
 async function sendPM(){const i=$('pmi'),t=i.value.trim();if(!t)return;if(!mp?.is_admin&&hasContact(t))return toast('Phone numbers, Instagram or Telegram IDs are not allowed in group chat');i.value='';const{error}=await sb.from('plan_messages').insert({plan_id:chatPlan,user_id:me.id,body:t.slice(0,1000)});if(error)toast(error.code==='42501'?'Pay ₹'+PFEE+' to continue':error.message);else await loadPM();await pmBar();$('pmi')?.focus()}
 const IFEE=199,STL={pending:'Verifying payment',sent:'Chat open',accepted:'Chat open',declined:'Closed',expired:'Closed',rejected:'Payment not found'};let introWith=null;
 function openIntro(id){introWith=id;go('intro')}
