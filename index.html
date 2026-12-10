@@ -414,7 +414,7 @@ async function admin(){
   return h};
  AP=Object.fromEntries(ps.map(p=>[p.id,p]));{const{data:em}=await sb.rpc('admin_emails');(em||[]).forEach(e=>{if(AP[e.id])AP[e.id].email=e.email})}{const{data:ph}=await sb.rpc('admin_phones');(ph||[]).forEach(e=>{if(AP[e.id])AP[e.id].phone=e.phone})}RP=rs||[];const N=Object.fromEntries(ps.map(p=>[p.id,p.name])),pend=ps.filter(p=>!p.approved&&!p.review_status),ver=ps.filter(p=>p.verify_path&&!p.verified),sm2='style="flex:0;padding:9px 12px;white-space:nowrap"';
  content.innerHTML=`<div class="eyebrow">CONTROL CENTRE</div><h1>Admin</h1>
- <div class="filters" style="margin:0 0 12px"><button class="chip" onclick="adminLog('pay')">Payments</button><button class="chip" onclick="adminLog('int')">Interests</button><button class="chip" onclick="adminLog('grp')">Group chats</button><button class="chip" onclick="showFolder('members');document.getElementById('msq').focus()">Search member</button></div>
+ <div class="filters" style="margin:0 0 12px"><button class="chip" onclick="salesReport()">📊 Sales report</button><button class="chip" onclick="adminLog('pay')">Payments</button><button class="chip" onclick="adminLog('int')">Interests</button><button class="chip" onclick="adminLog('grp')">Group chats</button><button class="chip" onclick="showFolder('members');document.getElementById('msq').focus()">Search member</button></div>
  <div class="stats"><div class="stat" data-k="members" style="cursor:pointer" onclick="openFolder('members')"><strong>${ps.length}</strong><span>Members</span></div><div class="stat" data-k="pending" style="cursor:pointer${(pend.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('pending')"><strong>${pend.length}</strong><span>Pending approvals</span></div><div class="stat" data-k="selfie" style="cursor:pointer${(ver.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('selfie')"><strong>${ver.length}</strong><span>Selfie verification</span></div><div class="stat" data-k="reports" style="cursor:pointer${(rs.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('reports')"><strong>${rs.length}</strong><span>Reports</span></div><div class="stat" data-k="rejected" style="cursor:pointer" onclick="openFolder('rejected')"><strong>${ps.filter(p=>!p.suspended&&!p.approved&&p.review_status==='rejected').length}</strong><span>Rejected</span></div><div class="stat" data-k="suspended" style="cursor:pointer" onclick="openFolder('suspended')"><strong>${ps.filter(p=>p.suspended).length}</strong><span>Suspended</span></div></div>
  <div class="fold hidden" id="fo-pending"><button class="chip" style="margin:0 0 10px" onclick="openFolder('')">▲ Close folder</button><div class="section-head"><h2>Pending approvals</h2></div>${pend.map(p=>`<div class="match-row" style="cursor:pointer" onclick="openReview('${p.id}')"><div class="round">${av(p.avatar_url,'◉')}</div><div class="rowcopy"><strong>${esc(p.name)}, ${p.age}</strong> <small style="opacity:.7">${pid(p.member_no)}</small><span>${esc(p.city)} · ${esc(p.bio)}</span></div><span class="pill">Review ›</span></div>`).join('')||'<div class="panel">All clear.</div>'}
  </div>
@@ -455,6 +455,49 @@ async function revokePay(tbl,id){
  const u={status:'pending'};if(tbl==='intro_requests'){u.sent_at=null;u.responded_at=null}
  const{error}=await sb.from(tbl).update(u).eq('id',id);if(error)return toast(error.message);
  toast('Approval revoked');[...document.querySelectorAll('.rv')].pop()?.remove();adminLog('pay');render();
+}
+let SRD=[],SRQ='30',SRF='',SRT='';
+const srKey=t=>new Date(t).toLocaleDateString('en-CA');
+function srRange(){const n=new Date(),d=x=>{const y=new Date(n);y.setDate(y.getDate()-x);return srKey(y)};
+ if(SRQ==='1')return[srKey(n),srKey(n)];if(SRQ==='7')return[d(6),srKey(n)];if(SRQ==='30')return[d(29),srKey(n)];
+ if(SRQ==='m')return[srKey(new Date(n.getFullYear(),n.getMonth(),1)),srKey(n)];
+ if(SRQ==='c')return[SRF||'0000',SRT||'9999'];return['0000','9999']}
+function setSR(q){SRQ=q;if(q!=='c'){SRF='';SRT=''}drawSR()}
+function applySR(){SRF=$('srf').value;SRT=$('srt').value;SRQ='c';drawSR()}
+async function salesReport(){
+ const[{data:py},{data:cu},{data:ir}]=await Promise.all([sb.from('payments').select('*'),sb.from('plan_chat_unlocks').select('*'),sb.from('intro_requests').select('*')]);
+ SRD=[...(ir||[]).filter(x=>!['pending','rejected'].includes(x.status)).map(x=>({t:x.created_at,amt:x.amount||IFEE,kind:'Intro',payer:x.payer_id,girl:x.girl_id,utr:x.utr})),
+  ...(py||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:FEE,kind:'Chat unlock',payer:x.payer_id,girl:x.other_id,utr:x.utr})),
+  ...(cu||[]).filter(x=>x.status==='paid').map(x=>({t:x.created_at,amt:PFEE,kind:'Group chat',payer:x.user_id,girl:null,utr:x.utr}))];
+ drawSR();
+}
+function drawSR(){
+ document.getElementById('srsheet')?.remove();
+ const[fr,to]=srRange(),R=SRD.filter(x=>{const k=srKey(x.t);return k>=fr&&k<=to});
+ const tot=R.reduce((s,x)=>s+x.amt,0),payers=new Set(R.map(x=>x.payer)).size;
+ const D={},G={};R.forEach(x=>{const k=srKey(x.t),e=D[k]=D[k]||{n:0,a:0};e.n++;e.a+=x.amt;if(x.girl){const g=G[x.girl]=G[x.girl]||{n:0,a:0,last:''};g.n++;g.a+=x.amt;if(x.t>g.last)g.last=x.t}});
+ const dr=Object.entries(D).sort((a,b)=>b[0].localeCompare(a[0])),gr=Object.entries(G).sort((a,b)=>b[1].a-a[1].a||b[1].n-a[1].n);
+ const grp=R.filter(x=>!x.girl),gtot=grp.reduce((s,x)=>s+x.amt,0);
+ const H='style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',HR='style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',C='style="padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px"',CR='style="padding:8px 4px;border-bottom:1px solid var(--line);font-size:13px;text-align:right"';
+ const dl=k=>new Date(k+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+ const chip=(q,l)=>`<button class="chip ${SRQ===q?'active':''}" onclick="setSR('${q}')">${l}</button>`;
+ const o=sheet(`<h2 style="margin:0 0 10px">Sales report</h2>
+ <div class="filters" style="margin:0 0 10px">${chip('1','Today')}${chip('7','7 days')}${chip('30','30 days')}${chip('m','This month')}${chip('all','All time')}</div>
+ <div style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input id="srf" type="date" value="${SRF}" style="flex:1;min-width:0;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><span>to</span><input id="srt" type="date" value="${SRT}" style="flex:1;min-width:0;padding:9px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)"><button class="chip ${SRQ==='c'?'active':''}" onclick="applySR()">Go</button></div>
+ <div class="stats" style="margin:0 0 14px"><div class="stat"><strong>₹${tot}</strong><span>Sales</span></div><div class="stat"><strong>${R.length}</strong><span>Payments</span></div><div class="stat"><strong>${payers}</strong><span>Paying members</span></div><div class="stat"><strong>₹${R.length?Math.round(tot/R.length):0}</strong><span>Average</span></div></div>
+ <h3 style="margin:0 0 6px">Date-wise</h3>
+ <table style="width:100%;border-collapse:collapse"><tr><th ${H}>Date</th><th ${HR}>Payments</th><th ${HR}>Amount</th></tr>${dr.map(([k,v])=>`<tr><td ${C}>${dl(k)}</td><td ${CR}>${v.n}</td><td ${CR}>₹${v.a}</td></tr>`).join('')||`<tr><td ${C} colspan="3">No payments in this period.</td></tr>`}</table>
+ <h3 style="margin:16px 0 6px">Companion-wise (girls)</h3>
+ <table style="width:100%;border-collapse:collapse"><tr><th ${H}>Companion</th><th ${HR}>Payments</th><th ${HR}>Amount</th></tr>${gr.map(([id,v])=>`<tr><td ${C}><strong>${esc(AP[id]?.name||'Deleted')}</strong> <small style="opacity:.7">${pid(AP[id]?.member_no)}</small><br><small style="opacity:.7">Last: ${dl(srKey(v.last))}</small></td><td ${CR}>${v.n}</td><td ${CR}>₹${v.a}</td></tr>`).join('')||`<tr><td ${C} colspan="3">No payments in this period.</td></tr>`}</table>
+ ${grp.length?`<p style="margin:10px 0 0;font-size:12px;opacity:.8">Group chat unlocks (not tied to one girl): ${grp.length} · ₹${gtot}</p>`:''}
+ <button class="btn secondary" style="width:100%;margin-top:14px" onclick="srCsv()">⬇ Download CSV</button>`);
+ o.id='srsheet';
+}
+function srCsv(){
+ const[fr,to]=srRange(),R=SRD.filter(x=>{const k=srKey(x.t);return k>=fr&&k<=to}).sort((a,b)=>new Date(b.t)-new Date(a.t));
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',nmx=id=>id?(AP[id]?.name||'Deleted'):'',idx=id=>id?pid(AP[id]?.member_no):'';
+ const csv=['Date,Time,Type,Payer,Payer ID,Companion,Companion ID,Amount,UTR',...R.map(x=>{const d=new Date(x.t);return[d.toLocaleDateString('en-CA'),d.toLocaleTimeString('en-IN'),x.kind,nmx(x.payer),idx(x.payer),nmx(x.girl),idx(x.girl),x.amt,x.utr].map(q).join(',')})].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='plus1-sales-'+srKey(new Date())+'.csv';document.body.append(a);a.click();a.remove();
 }
 async function adminLog(k){
  if(k==='pay'){const[{data:py},{data:cu},{data:pl},{data:ir}]=await Promise.all([sb.from('payments').select('*').order('created_at',{ascending:false}),sb.from('plan_chat_unlocks').select('*').order('created_at',{ascending:false}),sb.from('plans').select('id,title'),sb.from('intro_requests').select('*').order('created_at',{ascending:false})]);
