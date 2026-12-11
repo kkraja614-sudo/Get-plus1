@@ -410,8 +410,9 @@ async function uploadDP(inp){
   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.82)),path=me.id+'/dp.jpg';
   const{error}=await sb.storage.from('avatars').upload(path,blob,{upsert:true,contentType:'image/jpeg'});if(error)throw error;
   const url=sb.storage.from('avatars').getPublicUrl(path).data.publicUrl+'?v='+Date.now();
-  const{data,error:e2}=await sb.from('profiles').update({avatar_url:url}).eq('id',me.id).select().single();if(e2)throw e2;
-  mp=data;setAv();toast('Photo updated');profile();
+  const upd={avatar_url:url};if(!mp?.is_admin){upd.approved=false;upd.review_status=null;upd.review_note=null}
+  const{data,error:e2}=await sb.from('profiles').update(upd).eq('id',me.id).select().single();if(e2)throw e2;
+  mp=data;setAv();toast(mp.is_admin?'Photo updated':'Photo sent for approval. Your profile is hidden until we approve it.');profile();
  }catch(e){toast(e.message||'Upload failed')}
 }
 async function saveProfile(){
