@@ -291,9 +291,9 @@ async function matches(){
  const sm={};if(mp?.gender==='Male')await Promise.all(mut.filter(i=>!can[i]).map(async i=>{const{data,error}=await sb.rpc('she_messaged',{o:i});sm[i]=!error&&data===true}));
  const mb=i=>can[i]?b('Chat','openChat',i):mp?.gender==='Male'?(sm[i]?b('💬 Read','openChat',i):myPay[i]==='pending'?'<span class="pill">Verifying payment</span>':b('Chat','openIntro',i)):b('Chat','openChat',i);
  const{data:irq}=await sb.from('intro_requests').select('payer_id,girl_id').in('status',['sent','accepted']);
- const pcs=[...new Set((irq||[]).filter(r=>r.payer_id===me.id||r.girl_id===me.id).map(r=>r.payer_id===me.id?r.girl_id:r.payer_id).filter(i=>!BL.has(i)))];
+ const pcs=[...new Set((irq||[]).filter(r=>r.payer_id===me.id||r.girl_id===me.id).map(r=>r.payer_id===me.id?r.girl_id:r.payer_id).filter(i=>i&&!BL.has(i)))];
  const{data:pcm,error:pce}=await sb.from('messages').select('*').or(`from_id.eq.${me.id},to_id.eq.${me.id}`).order('created_at',{ascending:false}).limit(300);
- let dbgO=0;{const oth=[...new Set((pcm||[]).map(m=>m.from_id===me.id?m.to_id:m.from_id))].filter(i=>!pcs.includes(i)&&!BL.has(i));dbgO=oth.length;oth.forEach(i=>pcs.push(i))}
+ let dbgO=0;{const oth=[...new Set((pcm||[]).map(m=>m.from_id===me.id?m.to_id:m.from_id))].filter(i=>i&&!pcs.includes(i)&&!BL.has(i));dbgO=oth.length;oth.forEach(i=>pcs.push(i))}
  const{data:pcp,error:ppe}=pcs.length?await sb.from('profiles').select('id,name,age,city,avatar_url,verified,suspended').in('id',pcs):{data:[]};
  const PP=Object.fromEntries((pcp||[]).filter(q=>mp?.is_admin||!q.suspended).map(q=>[q.id,q]));for(let k=pcs.length-1;k>=0;k--)if(!PP[pcs[k]])pcs.splice(k,1);const rdm=getRead(),lastM={},unM={};(pcm||[]).forEach(m=>{const o=m.from_id===me.id?m.to_id:m.from_id;if(!lastM[o])lastM[o]=m.deleted_at?{...m,body:'🚫 Message recalled'}:m;if(m.to_id===me.id&&m.created_at>(rdm[o]||''))unM[o]=(unM[o]||0)+1});
  pcs.sort((a,b)=>(lastM[b]?.created_at||'').localeCompare(lastM[a]?.created_at||''));
@@ -854,7 +854,7 @@ async function intros(){
  const girl=mp?.gender==='Female',load=async()=>(await sb.from('intro_requests').select('*').order('created_at',{ascending:false})).data||[];
  let rs=await load();
  rs=rs.filter(r=>girl?r.girl_id===me.id&&['sent','accepted'].includes(r.status):r.payer_id===me.id);
- const ids=[...new Set(rs.map(r=>girl?r.payer_id:r.girl_id))],{data:ps}=ids.length?await sb.from('profiles').select('id,name,age,city,verified').in('id',ids):{data:[]},P=Object.fromEntries((ps||[]).map(p=>[p.id,p]));
+ const ids=[...new Set(rs.map(r=>girl?r.payer_id:r.girl_id))].filter(Boolean),{data:ps}=ids.length?await sb.from('profiles').select('id,name,age,city,verified').in('id',ids):{data:[]},P=Object.fromEntries((ps||[]).map(p=>[p.id,p]));
  const row=r=>{const p=P[girl?r.payer_id:r.girl_id]||{},who=`<strong>${esc(p.name||'Member')}${p.verified?' ✓':''}</strong><span>${p.age?p.age+' · ':''}${esc(p.city||'')}</span>`;
   if(girl)return`<div class="panel"><div class="rowcopy">${who}</div><p style="margin:8px 0">Paid the intro fee to Plus1 to chat with you privately. You can reply or ignore. You can block anytime.</p><div class="actions"><button class="btn primary" onclick="openChat('${r.payer_id}')">Open chat</button><button class="btn secondary" onclick="blockUser('${r.payer_id}',false)">Block</button></div></div>`;
   return tracker(r,who,p)};
