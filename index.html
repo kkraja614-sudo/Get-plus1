@@ -100,8 +100,10 @@ function go(p){page=p;content.scrollTop=0;render()}
 
 let SEENT=null;
 function touchSeen(){if(me&&document.visibilityState==='visible'&&mp&&mp.show_seen!==false)sb.rpc('touch_seen').then(({error})=>{if(error)console.warn('touch_seen',error.message)})}
-function startSeen(){clearInterval(SEENT);if(!me)return;touchSeen();SEENT=setInterval(touchSeen,90000)}
-document.addEventListener('visibilitychange',touchSeen);window.addEventListener('focus',touchSeen);window.addEventListener('pageshow',touchSeen);
+function startSeen(){clearInterval(SEENT);if(!me)return;touchSeen();SEENT=setInterval(touchSeen,90000);trackAct();clearInterval(ACTI);ACTI=setInterval(trackAct,60000)}
+let ACTT=0,ACTI=null;
+function trackAct(){if(me&&document.visibilityState==='visible'&&Date.now()-ACTT>50000){ACTT=Date.now();sb.rpc('track_activity').then(()=>{},()=>{})}}
+document.addEventListener('visibilitychange',()=>{touchSeen();trackAct()});window.addEventListener('focus',touchSeen);window.addEventListener('pageshow',touchSeen);
 function seenTxt(t){if(!t)return'';const s=(Date.now()-new Date(t))/1000;if(s<180)return'<span style="color:#22c55e;font-weight:600">● Online</span>';if(s<3600)return'Last seen '+Math.floor(s/60)+'m ago';if(s<86400)return'Last seen '+Math.floor(s/3600)+'h ago';if(s<604800)return'Last seen '+Math.floor(s/86400)+'d ago';return''}
 let RR={},RRT=0;
 async function loadRR(){if(Date.now()-RRT<600000)return;try{const{data,error}=await sb.rpc('fast_responders');if(error)return;RRT=Date.now();RR={};(data||[]).forEach(r=>RR[r.girl_id]=1)}catch(e){}}
@@ -438,7 +440,7 @@ async function admin(){
   return h};
  AP=Object.fromEntries(ps.map(p=>[p.id,p]));{const{data:em}=await sb.rpc('admin_emails');(em||[]).forEach(e=>{if(AP[e.id])AP[e.id].email=e.email})}{const{data:ph}=await sb.rpc('admin_phones');(ph||[]).forEach(e=>{if(AP[e.id])AP[e.id].phone=e.phone})}RP=rs||[];const N=Object.fromEntries(ps.map(p=>[p.id,p.name])),pend=ps.filter(p=>!p.approved&&!p.review_status),ver=ps.filter(p=>p.verify_path&&!p.verified),sm2='style="flex:0;padding:9px 12px;white-space:nowrap"';
  content.innerHTML=`<div class="eyebrow">CONTROL CENTRE</div><h1>Admin</h1>
- <div class="filters" style="margin:0 0 12px"><button class="chip" onclick="salesReport()">📊 Sales report</button><button class="chip" onclick="adminLog('pay')">Payments</button><button class="chip" onclick="adminLog('int')">Interests</button><button class="chip" onclick="adminLog('grp')">Group chats</button><button class="chip" onclick="showFolder('members');document.getElementById('msq').focus()">Search member</button></div>
+ <div class="filters" style="margin:0 0 12px"><button class="chip" onclick="analytics()">📈 Analytics</button><button class="chip" onclick="salesReport()">📊 Sales report</button><button class="chip" onclick="adminLog('pay')">Payments</button><button class="chip" onclick="adminLog('int')">Interests</button><button class="chip" onclick="adminLog('grp')">Group chats</button><button class="chip" onclick="showFolder('members');document.getElementById('msq').focus()">Search member</button></div>
  <div class="stats"><div class="stat" data-k="members" style="cursor:pointer" onclick="openFolder('members')"><strong>${ps.length}</strong><span>Members</span></div><div class="stat" data-k="pending" style="cursor:pointer${(pend.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('pending')"><strong>${pend.length}</strong><span>Pending approvals</span></div><div class="stat" data-k="selfie" style="cursor:pointer${(ver.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('selfie')"><strong>${ver.length}</strong><span>Selfie verification</span></div><div class="stat" data-k="reports" style="cursor:pointer${(rs.length)?';border:1px solid #ff7ab8':''}" onclick="openFolder('reports')"><strong>${rs.length}</strong><span>Reports</span></div><div class="stat" data-k="rejected" style="cursor:pointer" onclick="openFolder('rejected')"><strong>${ps.filter(p=>!p.suspended&&!p.approved&&p.review_status==='rejected').length}</strong><span>Rejected</span></div><div class="stat" data-k="suspended" style="cursor:pointer" onclick="openFolder('suspended')"><strong>${ps.filter(p=>p.suspended).length}</strong><span>Suspended</span></div></div>
  <div class="fold hidden" id="fo-pending"><button class="chip" style="margin:0 0 10px" onclick="openFolder('')">▲ Close folder</button><div class="section-head"><h2>Pending approvals</h2></div>${pend.map(p=>`<div class="match-row" style="cursor:pointer" onclick="openReview('${p.id}')"><div class="round">${av(p.avatar_url,'◉')}</div><div class="rowcopy"><strong>${esc(p.name)}, ${p.age}</strong> <small style="opacity:.7">${pid(p.member_no)}</small><span>${esc(p.city)} · ${esc(p.bio)}</span></div><span class="pill">Review ›</span></div>`).join('')||'<div class="panel">All clear.</div>'}
  </div>
@@ -489,6 +491,58 @@ function srRange(){const n=new Date(),d=x=>{const y=new Date(n);y.setDate(y.getD
  if(SRQ==='c')return[SRF||'0000',SRT||'9999'];return['0000','9999']}
 function setSR(q){SRQ=q;if(q!=='c'){SRF='';SRT=''}drawSR()}
 function applySR(){SRF=$('srf').value;SRT=$('srt').value;SRQ='c';drawSR()}
+let ANQ=30;
+async function analytics(d){
+ if(d)ANQ=d;toast('Loading analytics...');
+ const{data,error}=await sb.rpc('admin_analytics',{p_days:ANQ});
+ if(error)return toast(/admin_analytics|schema cache/i.test(error.message)?'Run analytics.sql in Supabase first':error.message);
+ drawAN(data);
+}
+function drawAN(D){
+ document.getElementById('ansheet')?.remove();
+ const num=v=>v==null?'-':v,pc=(a,b)=>b?Math.round(a*100/b)+'%':'-',G=(o,k)=>(o&&o[k])||{};
+ const hr=h=>(h%12||12)+(h<12?'am':'pm'),DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+ const MC='#7aa7ff',FC='#ff7ab8';
+ const legend='<div style="font-size:12px;margin:0 0 6px"><span style="color:'+MC+'">■</span> Boys &nbsp; <span style="color:'+FC+'">■</span> Girls</div>';
+ const tot=a=>(a||[]).reduce((s,x)=>s+(+x.m||0)+(+x.f||0),0);
+ const hoursChart=a=>{const mx=Math.max(1,...a.map(x=>(+x.m||0)+(+x.f||0)));return '<div style="display:flex;align-items:flex-end;gap:2px;height:96px">'+a.map(x=>'<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end"><div style="height:'+((+x.f||0)*100/mx)+'%;background:'+FC+'"></div><div style="height:'+((+x.m||0)*100/mx)+'%;background:'+MC+'"></div></div>').join('')+'</div><div style="display:flex;justify-content:space-between;font-size:10px;opacity:.7;margin-top:2px"><span>12am</span><span>6am</span><span>12pm</span><span>6pm</span><span>11pm</span></div>'};
+ const peak=a=>{const t=[...a].sort((x,y)=>((+y.m||0)+(+y.f||0))-((+x.m||0)+(+x.f||0))).filter(x=>(+x.m||0)+(+x.f||0)>0).slice(0,3);return t.length?'Busiest: <strong>'+t.map(x=>hr(x.h)+'–'+hr((x.h+1)%24)).join(', ')+'</strong>':'No data yet'};
+ const dayRows=(a,unit)=>{const mx=Math.max(1,...a.map(x=>(+x.m||0)+(+x.f||0)));const best=[...a].sort((x,y)=>((+y.m||0)+(+y.f||0))-((+x.m||0)+(+x.f||0)))[0];return a.map(x=>{const t=(+x.m||0)+(+x.f||0);return '<div style="display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px"><span style="width:30px;'+(best&&best.d===x.d&&t>0?'font-weight:700':'')+'">'+DN[x.d]+'</span><div style="flex:1;display:flex;height:14px;background:rgba(127,127,127,.12);border-radius:7px;overflow:hidden"><div style="width:'+((+x.m||0)*100/mx)+'%;background:'+MC+'"></div><div style="width:'+((+x.f||0)*100/mx)+'%;background:'+FC+'"></div></div><span style="width:78px;text-align:right;font-size:12px">'+num(x.m)+' / '+num(x.f)+'</span></div>'}).join('')+'<div style="font-size:11px;opacity:.7">boys / girls '+unit+'</div>'};
+ const H='style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',HR='style="text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);font-size:12px;opacity:.75"',C='style="padding:7px 4px;border-bottom:1px solid var(--line);font-size:13px"',CR='style="padding:7px 4px;border-bottom:1px solid var(--line);font-size:13px;text-align:right"';
+ const tr=(l,a,b)=>'<tr><td '+C+'>'+l+'</td><td '+CR+'>'+a+'</td><td '+CR+'>'+b+'</td></tr>';
+ const sm=D.seen||{},M=G(sm,'Male'),F=G(sm,'Female'),sg=D.segments||{},sgM=G(sg,'Male'),sgF=G(sg,'Female'),us=D.usage||{},uM=G(us,'Male'),uF=G(us,'Female'),fn=D.funnel||{},fM=G(fn,'Male'),fF=G(fn,'Female'),gh=D.girls||{},mo=D.money||{};
+ const tracked=D.tracked_since?new Date(D.tracked_since+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'}):null;
+ const hasAct=tot(D.hours)>0;
+ const stage=(l,k,lf)=>tr(l,num(fM[k])+' <small>'+pc(fM[k],fM.signed)+'</small>',num(fF[k])+' <small>'+pc(fF[k],fF.signed)+'</small>');
+ const chip=(q,l)=>'<button class="chip '+(ANQ===q?'active':'')+'" onclick="analytics('+q+')">'+l+'</button>';
+ const cities=(D.cities||[]).map(c=>'<tr><td '+C+'>'+esc(c.city)+'</td><td '+CR+'>'+c.members+'</td><td '+CR+'>'+c.girls+'</td><td '+CR+'>'+c.active7+'</td><td '+CR+'>₹'+c.sales+'</td></tr>').join('');
+ const sig=(D.signups||[]);const smx=Math.max(1,...sig.map(x=>x.n));
+ const o=sheet('<h2 style="margin:0 0 8px">Analytics</h2>'
+ +'<div class="filters" style="margin:0 0 10px">'+chip(7,'7 days')+chip(30,'30 days')+chip(90,'90 days')+'</div>'
+ +'<p style="margin:0 0 12px;font-size:12px;opacity:.8">'+(tracked?'Activity tracking since <strong>'+tracked+'</strong>. Time-spent, regular users and busy hours get more accurate every day.':'Activity tracking started now. Time-spent, regular users and busy hours fill up day by day (check back tomorrow). Everything else below works today.')+'</p>'
+ +'<h3 style="margin:0 0 6px">Who comes back (last seen)</h3><table style="width:100%;border-collapse:collapse"><tr><th '+H+'></th><th '+HR+'>Boys</th><th '+HR+'>Girls</th></tr>'
+ +tr('Total members',num(M.total),num(F.total))+tr('Seen today',num(M.today)+' <small>'+pc(M.today,M.total)+'</small>',num(F.today)+' <small>'+pc(F.today,F.total)+'</small>')
+ +tr('Seen in 7 days',num(M.d7)+' <small>'+pc(M.d7,M.total)+'</small>',num(F.d7)+' <small>'+pc(F.d7,F.total)+'</small>')
+ +tr('Seen in 30 days',num(M.d30)+' <small>'+pc(M.d30,M.total)+'</small>',num(F.d30)+' <small>'+pc(F.d30,F.total)+'</small>')+'</table>'
+ +'<h3 style="margin:16px 0 6px">Regular users (last 7 days)</h3><table style="width:100%;border-collapse:collapse"><tr><th '+H+'></th><th '+HR+'>Boys</th><th '+HR+'>Girls</th></tr>'
+ +tr('Regular (3+ days)',num(sgM.regular),num(sgF.regular))+tr('Casual (1-2 days)',num(sgM.casual),num(sgF.casual))+tr('Not seen',num(sgM.none),num(sgF.none))+'</table>'
+ +'<h3 style="margin:16px 0 6px">Time spent (last '+D.days+' days)</h3><table style="width:100%;border-collapse:collapse"><tr><th '+H+'></th><th '+HR+'>Boys</th><th '+HR+'>Girls</th></tr>'
+ +tr('Active members',num(uM.active_users),num(uF.active_users))+tr('Avg minutes per active day',num(uM.avg_mins_day),num(uF.avg_mins_day))+tr('Avg days used',num(uM.avg_days),num(uF.avg_days))+'</table>'
+ +'<h3 style="margin:16px 0 4px">Busiest hours (time online)</h3>'+legend+(hasAct?hoursChart(D.hours)+'<p style="margin:6px 0 0;font-size:13px">'+peak(D.hours)+'</p>':'<p style="font-size:12px;opacity:.75">Collecting data...</p>')
+ +'<h3 style="margin:16px 0 4px">Busiest days (avg members online)</h3>'+(hasAct?dayRows(D.weekdays||[],'members'):'<p style="font-size:12px;opacity:.75">Collecting data...</p>')
+ +'<h3 style="margin:16px 0 4px">Chat activity by hour <small style="font-weight:400;opacity:.7">(from past messages, available now)</small></h3>'+legend+hoursChart(D.msg_hours||[])+'<p style="margin:6px 0 0;font-size:13px">'+peak(D.msg_hours||[])+'</p>'
+ +'<h3 style="margin:16px 0 4px">Chat activity by day <small style="font-weight:400;opacity:.7">(messages sent)</small></h3>'+dayRows(D.msg_weekdays||[],'messages')
+ +'<h3 style="margin:16px 0 6px">Funnel (all time)</h3><table style="width:100%;border-collapse:collapse"><tr><th '+H+'></th><th '+HR+'>Boys</th><th '+HR+'>Girls</th></tr>'
+ +stage('Signed up','signed')+stage('Added photo','photo')+stage('Approved','approved')+stage('Sent an interest','interest')+stage('Got a match','match')+stage('Sent a message','chat')+tr('Boys: paid · Girls: got a paid intro',num(fM.paid)+' <small>'+pc(fM.paid,fM.signed)+'</small>',num(fF.paid)+' <small>'+pc(fF.paid,fF.signed)+'</small>')+'</table>'
+ +'<h3 style="margin:16px 0 6px">Girls health</h3><table style="width:100%;border-collapse:collapse">'
+ +tr('Girls total',num(gh.total),'')+tr('Seen in 7 days',num(gh.active7),pc(gh.active7,gh.total))+tr('Got at least 1 interest',num(gh.got_interest),pc(gh.got_interest,gh.total))+tr('Avg interests per girl',num(gh.avg_interests),'')+tr('Quick Repliers',num(gh.quick_repliers),'')+'</table>'
+ +'<h3 style="margin:16px 0 6px">Money</h3><table style="width:100%;border-collapse:collapse">'
+ +tr('Sales (last '+D.days+' days)','₹'+num(mo.period_sales),num(mo.period_count)+' pay')+tr('Sales (all time)','₹'+num(mo.all_sales),num(mo.all_count)+' pay')+tr('Paying members',num(mo.payers),'')+tr('Paid 2+ times',num(mo.repeat_payers),pc(mo.repeat_payers,mo.payers))
+ +tr('Sales per active member','₹'+(mo.active_users?Math.round(mo.period_sales/mo.active_users):'-'),'')+'</table>'
+ +'<h3 style="margin:16px 0 6px">Top districts</h3><table style="width:100%;border-collapse:collapse"><tr><th '+H+'>District</th><th '+HR+'>Members</th><th '+HR+'>Girls</th><th '+HR+'>Seen 7d</th><th '+HR+'>Sales</th></tr>'+(cities||'<tr><td '+C+' colspan="5">No data</td></tr>')+'</table>'
+ +'<h3 style="margin:16px 0 6px">New signups (last 14 days)</h3><div style="display:flex;align-items:flex-end;gap:3px;height:56px">'+sig.map(x=>'<div style="flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end" title="'+x.d+': '+x.n+'"><div style="height:'+(x.n*100/smx)+'%;background:#9d7cff;min-height:2px"></div></div>').join('')+'</div><div style="display:flex;justify-content:space-between;font-size:11px;opacity:.7"><span>14 days ago</span><span>today</span></div>');
+ o.id='ansheet';
+}
 async function salesReport(){
  const[{data:py},{data:cu},{data:ir}]=await Promise.all([sb.from('payments').select('*'),sb.from('plan_chat_unlocks').select('*'),sb.from('intro_requests').select('*')]);
  const pk=(id,no,n)=>id||('d:'+(no||n||'unknown'));
